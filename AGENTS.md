@@ -1,0 +1,15 @@
+# magpie-quota-sd
+
+Stream Deck plugin (`dev.s2m.magpie-quota-sd`) that shows magpie's usage readings from
+`GET /v1/magpie/quotas?kept=1` on the local gateway (default `http://127.0.0.1:3425`).
+
+- Package manager: pnpm. SDK: `@elgato/streamdeck` v3 (docs in `node_modules/@elgato/streamdeck/docs`).
+- `pnpm typecheck` / `pnpm build` (rollup → `dev.s2m.magpie-quota-sd.sdPlugin/bin/plugin.js`)
+- `pnpm sd:validate`, `pnpm sd:link` (once), `pnpm sd:pack` (→ `dist/*.streamDeckPlugin`)
+- `pnpm watch` rebuilds and restarts the plugin in Stream Deck.
+- Scripts are prefixed `sd:` because `pnpm link` / `pnpm pack` are pnpm built-ins.
+- Keep TypeScript on 5.x: `@rollup/plugin-typescript` needs the JS compiler API.
+- Plugin log: `%APPDATA%/Elgato/StreamDeck/logs/dev.s2m.magpie-quota-sd0.log`.
+- Rendering is SVG built in `src/render.ts`: one `Face` model painted as a 144×144 key or a 200×100 dial
+  canvas (`layouts/usage.json`, a single `full-canvas` pixmap), both modelled on Elgato's Codex plugin.
+  Preview by rendering to files and converting with `magick`.

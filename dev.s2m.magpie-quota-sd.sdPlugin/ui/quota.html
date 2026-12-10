@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<title>magpie Usage</title>
+		<meta charset="utf-8" />
+		<script src="sdpi-components.js"></script>
+	</head>
+	<body>
+		<sdpi-item label="Account">
+			<sdpi-select setting="account" datasource="getAccounts" show-refresh loading="Reading magpie…" placeholder="First account with a reading"></sdpi-select>
+		</sdpi-item>
+		<sdpi-item label="Window">
+			<sdpi-select setting="window" datasource="getWindows" show-refresh loading="…" placeholder="Tightest first (auto)"></sdpi-select>
+		</sdpi-item>
+		<sdpi-item label="Show">
+			<sdpi-radio setting="show" default="remaining">
+				<option value="remaining">Left</option>
+				<option value="used">Used</option>
+			</sdpi-radio>
+		</sdpi-item>
+		<sdpi-item label="Every (s)">
+			<sdpi-textfield setting="interval" pattern="^[0-9]+$" placeholder="60"></sdpi-textfield>
+		</sdpi-item>
+
+		<sdpi-item label="Gateway">
+			<sdpi-textfield global setting="gateway" placeholder="http://127.0.0.1:3425"></sdpi-textfield>
+		</sdpi-item>
+		<sdpi-item label="Gateway key">
+			<sdpi-password global setting="key" placeholder="only for a magpie on another computer"></sdpi-password>
+		</sdpi-item>
+
+		<details style="margin: 8px 0 0 12px; color: #969696; font-size: 9pt">
+			<summary>How the key works</summary>
+			<p>Key: tap to show the account's next usage window, hold to read the account again from the vendor.</p>
+			<p>Dial: turn to switch window, tap the strip for the next one, push (or hold the strip) to read again from the vendor.</p>
+			<p>Window "5 hours" and "7 days / weekly" pick that window on any account that has it, whatever the vendor names it.</p>
+			<p>The key reads magpie's kept readings (<code>/v1/magpie/quotas?kept=1</code>), which never reach the vendors. A dimmed key means the reading shown is an old one.</p>
+		</details>
+	</body>
+</html>

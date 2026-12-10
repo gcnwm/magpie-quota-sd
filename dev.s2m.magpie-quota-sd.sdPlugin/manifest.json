@@ -1,0 +1,46 @@
+{
+	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+	"Name": "magpie Quota",
+	"Version": "0.1.0.0",
+	"Author": "Zois Li",
+	"Description": "Shows what is left of your AI subscriptions, coding plans and key balances, as read by magpie (usemagpie.ai).",
+	"Category": "magpie Quota",
+	"CategoryIcon": "imgs/category",
+	"Icon": "imgs/plugin",
+	"URL": "https://usemagpie.ai",
+	"UUID": "dev.s2m.magpie-quota-sd",
+	"CodePath": "bin/plugin.js",
+	"Nodejs": {
+		"Version": "24"
+	},
+	"SDKVersion": 2,
+	"Software": {
+		"MinimumVersion": "7.1"
+	},
+	"OS": [
+		{ "Platform": "windows", "MinimumVersion": "10" },
+		{ "Platform": "mac", "MinimumVersion": "13" }
+	],
+	"Actions": [
+		{
+			"Name": "Usage",
+			"UUID": "dev.s2m.magpie-quota-sd.usage",
+			"Icon": "imgs/action",
+			"Tooltip": "One account's usage from magpie. Press or turn to show the next window; hold or push to read it again from the vendor.",
+			"PropertyInspectorPath": "ui/quota.html",
+			"Controllers": ["Keypad", "Encoder"],
+			"Encoder": {
+				"layout": "layouts/usage.json",
+				"TriggerDescription": {
+					"Rotate": "Switch window",
+					"Push": "Read again from the vendor",
+					"Touch": "Next window",
+					"LongTouch": "Read again from the vendor"
+				}
+			},
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": false,
+			"States": [{ "Image": "imgs/key" }]
+		}
+	]
+}
