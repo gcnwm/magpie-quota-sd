@@ -43,7 +43,11 @@ Drag **magpie Quota → Usage** onto a key or a dial, then choose in its setting
 | Next window | Tap | Turn, or tap the strip |
 | Read again from the vendor | Hold | Push, or hold the strip |
 
-The meter turns red at 10% left or less. A dimmed key means the reading shown is an old one, since the latest read failed.
+The meter turns red at 10% left or less. A dimmed key means the reading shown is an old one, since the latest read failed. When reading again fails, the key or dial shows an alert, and the reason is in the plugin's log.
+
+## Privacy
+
+The plugin talks only to the magpie gateway you set, and collects no data. A gateway key, if you set one, is kept in Stream Deck's settings on this computer.
 
 ## Develop
 

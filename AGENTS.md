@@ -9,6 +9,10 @@ Stream Deck plugin (`dev.s2m.magpie-quota-sd`) that shows magpie's usage reading
 - `pnpm watch` rebuilds and restarts the plugin in Stream Deck.
 - Scripts are prefixed `sd:` because `pnpm link` / `pnpm pack` are pnpm built-ins.
 - Keep TypeScript on 5.x: `@rollup/plugin-typescript` needs the JS compiler API.
+- The build also writes `bin/THIRD_PARTY_NOTICES.txt` from the packages in the bundle (terser drops licence comments).
+- Manifest `SDKVersion` is 3 (DRM on Marketplace): never read the manifest or write into the `.sdPlugin` folder at runtime.
+- Marketplace text lives in `marketplace/listing.md`; follow Elgato's plugin guidelines (`showAlert` on failure, no
+  copyright or donation links in the property inspector).
 - Plugin log: `%APPDATA%/Elgato/StreamDeck/logs/dev.s2m.magpie-quota-sd0.log`.
 - Rendering is SVG built in `src/render.ts`: one `Face` model painted as a 144×144 key or a 200×100 dial
   canvas (`layouts/usage.json`, a single `full-canvas` pixmap), both modelled on Elgato's Codex plugin.

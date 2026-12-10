@@ -29,12 +29,13 @@
 			<sdpi-password global setting="key" placeholder="only for a magpie on another computer"></sdpi-password>
 		</sdpi-item>
 
-		<details style="margin: 8px 0 0 12px; color: #969696; font-size: 9pt">
-			<summary>How the key works</summary>
-			<p>Key: tap to show the account's next usage window, hold to read the account again from the vendor.</p>
-			<p>Dial: turn to switch window, tap the strip for the next one, push (or hold the strip) to read again from the vendor.</p>
-			<p>Window "5 hours" and "7 days / weekly" pick that window on any account that has it, whatever the vendor names it.</p>
-			<p>The key reads magpie's kept readings (<code>/v1/magpie/quotas?kept=1</code>), which never reach the vendors. A dimmed key means the reading shown is an old one.</p>
-		</details>
+		<sdpi-item>
+			<sdpi-button id="help">Help</sdpi-button>
+		</sdpi-item>
+		<script>
+			document.getElementById("help").addEventListener("click", () =>
+				SDPIComponents.streamDeckClient.send("openUrl", { url: "https://github.com/gcnwm/magpie-quota-sd#use" }),
+			);
+		</script>
 	</body>
 </html>

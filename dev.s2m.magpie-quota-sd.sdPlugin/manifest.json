@@ -7,19 +7,25 @@
 	"Category": "magpie Quota",
 	"CategoryIcon": "imgs/category",
 	"Icon": "imgs/plugin",
-	"URL": "https://usemagpie.ai",
+	"URL": "https://github.com/gcnwm/magpie-quota-sd",
 	"UUID": "dev.s2m.magpie-quota-sd",
 	"CodePath": "bin/plugin.js",
 	"Nodejs": {
 		"Version": "24"
 	},
-	"SDKVersion": 2,
+	"SDKVersion": 3,
 	"Software": {
 		"MinimumVersion": "7.1"
 	},
 	"OS": [
-		{ "Platform": "windows", "MinimumVersion": "10" },
-		{ "Platform": "mac", "MinimumVersion": "13" }
+		{
+			"Platform": "windows",
+			"MinimumVersion": "10"
+		},
+		{
+			"Platform": "mac",
+			"MinimumVersion": "13"
+		}
 	],
 	"Actions": [
 		{
@@ -28,7 +34,10 @@
 			"Icon": "imgs/action",
 			"Tooltip": "One account's usage from magpie. Press or turn to show the next window; hold or push to read it again from the vendor.",
 			"PropertyInspectorPath": "ui/quota.html",
-			"Controllers": ["Keypad", "Encoder"],
+			"Controllers": [
+				"Keypad",
+				"Encoder"
+			],
 			"Encoder": {
 				"layout": "layouts/usage.json",
 				"TriggerDescription": {
@@ -40,7 +49,11 @@
 			},
 			"UserTitleEnabled": false,
 			"SupportedInMultiActions": false,
-			"States": [{ "Image": "imgs/key" }]
+			"States": [
+				{
+					"Image": "imgs/key"
+				}
+			]
 		}
 	]
 }

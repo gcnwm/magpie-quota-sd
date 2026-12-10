@@ -143,6 +143,7 @@ export class UsageAction extends SingletonAction<Settings> {
 		const slot = this.#slots.get(id);
 		if (!slot) return;
 		const r = await readQuotas(this.#gateway, { live, maxAgeMs: 10_000 });
+		if (r.error && r.error !== slot.error) streamDeck.logger.warn(`Reading ${this.#gateway.url} failed: ${r.error}`);
 		slot.data = r.data;
 		slot.error = r.error;
 		slot.fetchedAt = Date.now();
@@ -158,7 +159,11 @@ export class UsageAction extends SingletonAction<Settings> {
 	async #readLive(slot: Slot) {
 		await this.#show(slot, renderLoading(slot.surface));
 		await this.#refresh(slot.action.id, true);
-		if (!slot.error && slot.action.isKey()) await slot.action.showOk();
+		const entry = this.#pick(slot);
+		const failure = slot.error ?? entry?.readError ?? entry?.error ?? (entry ? undefined : "account not found");
+		if (!failure) return;
+		streamDeck.logger.warn(`Reading ${entry ? `${entry.provider} (${entry.user ?? ""})` : "magpie"} again failed: ${failure}`);
+		await slot.action.showAlert();
 	}
 
 	#pick(slot: Slot): QuotaEntry | undefined {
