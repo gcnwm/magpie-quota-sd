@@ -1,4 +1,4 @@
-# magpie Quota for Stream Deck
+# Quota for magpie — Stream Deck plugin
 
 A Stream Deck plugin that shows what is left of your AI subscriptions, coding plans and key balances, as read by [magpie](https://usemagpie.ai), on a key or on a Stream Deck + dial.
 
@@ -15,7 +15,9 @@ magpie gathers every account's usage (each provider plugin's `auth.usage` hook, 
 
 ## Install
 
-Build and link it from source:
+Download `dev.s2m.magpie-quota-sd.streamDeckPlugin` from the [latest release](https://github.com/gcnwm/magpie-quota-sd/releases/latest) and open it: Stream Deck asks to install the plugin.
+
+Or build and link it from source:
 
 ```sh
 pnpm install
@@ -23,11 +25,11 @@ pnpm build
 pnpm sd:link      # links the .sdPlugin folder into Stream Deck
 ```
 
-Or build an installer with `pnpm sd:pack` and open `dist/dev.s2m.magpie-quota-sd.streamDeckPlugin`.
+`pnpm sd:pack` builds the installer into `dist/`.
 
 ## Use
 
-Drag **magpie Quota → Usage** onto a key or a dial, then choose in its settings:
+Drag **Quota for magpie → Usage** onto a key or a dial, then choose in its settings:
 
 | Setting | |
 |---|---|

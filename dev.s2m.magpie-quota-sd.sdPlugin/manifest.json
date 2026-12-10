@@ -1,10 +1,10 @@
 {
 	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
-	"Name": "magpie Quota",
+	"Name": "Quota for magpie",
 	"Version": "0.1.0.0",
 	"Author": "Zois Li",
 	"Description": "Shows what is left of your AI subscriptions, coding plans and key balances, as read by magpie (usemagpie.ai).",
-	"Category": "magpie Quota",
+	"Category": "Quota for magpie",
 	"CategoryIcon": "imgs/category",
 	"Icon": "imgs/plugin",
 	"URL": "https://github.com/gcnwm/magpie-quota-sd",

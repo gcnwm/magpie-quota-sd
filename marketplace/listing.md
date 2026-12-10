@@ -4,7 +4,7 @@ Text to paste into Maker Console. The name and pricing can't be changed there af
 
 ## Name
 
-magpie Quota
+Quota for magpie
 
 ## Description
 
