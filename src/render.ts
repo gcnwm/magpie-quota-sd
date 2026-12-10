@@ -15,23 +15,39 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 /** Width of one glyph at font size 1, for a semibold UI face. */
 const glyph = (c: string) =>
 	/\s/u.test(c) ? 0.33 : /[ilI1|.,:;'!`]/u.test(c) ? 0.3 : /[MW@#%&]/u.test(c) ? 0.85 : /[0-9]/u.test(c) ? 0.58 : /[A-Z]/u.test(c) ? 0.64 : c.codePointAt(0)! > 767 ? 1 : 0.56;
-const em = (s: string) => [...s].reduce((n, c) => n + glyph(c), 0);
+/** Stream Deck draws large figures a little wider than the table above. */
+const WIDEN = 1.1;
+/** A figure's decimals (".56") are drawn at this share of its size. */
+const CENTS = 0.6;
 
-function clip(s: string, width: number, size: number) {
-	if (em(s) * size <= width) return s;
+const isCents = (part: string) => /^\.\d+$/.test(part);
+const parts = (s: string, cents: boolean) => (cents ? s.split(/(\.\d+)/).filter(Boolean) : [s]);
+const em = (s: string, cents = false) =>
+	parts(s, cents).reduce((n, p) => n + [...p].reduce((m, c) => m + glyph(c), 0) * (cents && isCents(p) ? CENTS : 1), 0);
+
+function clip(s: string, width: number, size: number, cents = false) {
+	if (em(s, cents) * size <= width) return s;
 	const out = [...s];
-	while (out.length > 1 && (em(out.join("")) + 0.6) * size > width) out.pop();
+	while (out.length > 1 && (em(out.join(""), cents) + 0.6) * size > width) out.pop();
 	return `${out.join("").trimEnd()}…`;
 }
 
-const fit = (s: string, width: number, max: number, min = 14) => Math.max(min, Math.min(max, Math.floor(width / Math.max(em(s), 0.1))));
+const fit = (s: string, width: number, max: number, min = 14, cents = false) =>
+	Math.max(min, Math.min(max, Math.floor(width / Math.max(em(s, cents), 0.1))));
 
-type Text = { x: number; y: number; size: number; text: string; width: number; muted?: boolean; color?: string; end?: boolean };
+type Text = { x: number; y: number; size: number; text: string; width: number; muted?: boolean; color?: string; end?: boolean; cents?: boolean };
 
-const textEl = ({ x, y, size, text, width, muted, color, end }: Text) =>
-	text
-		? `<text x="${x}" y="${y}"${end ? ' text-anchor="end"' : ""} font-family="${FONT}" font-size="${size}" font-weight="600" fill="${color ?? "#fff"}"${muted ? ' fill-opacity=".5"' : ""}>${esc(clip(text, width, size))}</text>`
-		: "";
+function textEl({ x, y, size, text, width, muted, color, end, cents = false }: Text) {
+	if (!text) return "";
+	const body = parts(clip(text, width, size, cents), cents)
+		.map((p) => (cents && isCents(p) ? `<tspan font-size="${Math.round(size * CENTS)}">${esc(p)}</tspan>` : esc(p)))
+		.join("");
+	return `<text x="${x}" y="${y}"${end ? ' text-anchor="end"' : ""} font-family="${FONT}" font-size="${size}" font-weight="600" fill="${color ?? "#fff"}"${muted ? ' fill-opacity=".5"' : ""}>${body}</text>`;
+}
+
+/** A large figure, its decimals smaller, at the biggest size that fits `width`. */
+const figure = (x: number, y: number, value: string, width: number, max: number, color?: string) =>
+	textEl({ x, y, size: fit(value, width / WIDEN, max, 14, true), text: value, width: width / WIDEN, color, cents: true });
 
 /** A rounded meter: a faint track and its fill, from the bottom when vertical, from the left when not. */
 function meter(x: number, y: number, w: number, h: number, percent: number, color = "#fff") {
@@ -67,7 +83,7 @@ function paintKey(f: Face) {
 	const width = f.percent === undefined ? 116 : 100;
 	const body = [
 		textEl({ x: 16, y: 33, size: 18, text: f.caption, width }),
-		textEl({ x: 16, y: 72, size: fit(f.value, width, 32), text: f.value, width, color: f.color }),
+		figure(16, 72, f.value, width, 32, f.color),
 		textEl({ x: 16, y: 101, size: 18, text: f.label && f.showUsed && f.percent !== undefined ? `${f.label} used` : (f.label ?? ""), width, muted: true }),
 		textEl({ x: 16, y: 123, size: 18, text: f.detail ?? "", width, muted: true }),
 		f.percent === undefined ? "" : meter(120, 16, 8, 112, f.percent, f.color),
@@ -94,7 +110,7 @@ function paintDial(f: Face) {
 		return svg(
 			200,
 			100,
-			head + textEl({ x: 12, y: 80, size: fit(f.value, valueW, 30), text: f.value, width: valueW, color: f.color }) + textEl({ x: 188, y: 80, size: 16, text: f.detail ?? "", width: detailW, muted: true, end: true }),
+			head + figure(12, 80, f.value, valueW, 30, f.color) + textEl({ x: 188, y: 80, size: 16, text: f.detail ?? "", width: detailW, muted: true, end: true }),
 			f.dim,
 		);
 	}

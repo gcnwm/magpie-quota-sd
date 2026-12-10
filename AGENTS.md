@@ -13,6 +13,10 @@ Stream Deck plugin (`dev.s2m.magpie-quota-sd`) that shows magpie's usage reading
 - Manifest `SDKVersion` is 3 (DRM on Marketplace): never read the manifest or write into the `.sdPlugin` folder at runtime.
 - Marketplace text lives in `marketplace/listing.md`; follow Elgato's plugin guidelines (`showAlert` on failure, no
   copyright or donation links in the property inspector).
+- CI (`.github/workflows/build.yml`) typechecks, builds, validates and packs on every push and PR. To release:
+  bump `Version` in the manifest (`X.Y.Z.0`) and `version` in package.json, commit, push, then push an annotated
+  tag `vX.Y.Z` whose message body is the release notes; CI checks the tag against the manifest and publishes the
+  GitHub release with the installer.
 - Plugin log: `%APPDATA%/Elgato/StreamDeck/logs/dev.s2m.magpie-quota-sd0.log`.
 - Rendering is SVG built in `src/render.ts`: one `Face` model painted as a 144×144 key or a 200×100 dial
   canvas (`layouts/usage.json`, a single `full-canvas` pixmap), both modelled on Elgato's Codex plugin.

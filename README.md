@@ -59,6 +59,8 @@ pnpm typecheck
 pnpm sd:validate
 ```
 
+To release, bump `Version` in the manifest and `version` in `package.json`, then push a tag such as `v0.1.1`: CI builds the installer and publishes it on the release, with the tag's message as its notes.
+
 - `src/quota.ts` reads the gateway and picks windows.
 - `src/render.ts` draws the key (144×144) and dial (200×100) images as SVG.
 - `src/actions/usage.ts` is the action: keys, dials, settings and the property inspector's lists.
