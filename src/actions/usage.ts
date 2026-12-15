@@ -29,6 +29,7 @@ type Slot = {
 	pressedAt?: number;
 	data?: QuotaEntry[];
 	error?: string;
+	lastImage?: string;
 };
 
 const HOLD_MS = 600;
@@ -43,7 +44,9 @@ export class UsageAction extends SingletonAction<Settings> {
 	#timer?: NodeJS.Timeout;
 
 	setGateway(g: GlobalSettings) {
-		this.#gateway = { url: g.gateway?.trim() || DEFAULT_GATEWAY, key: g.key?.trim() || undefined };
+		const next: Gateway = { url: g.gateway?.trim() || DEFAULT_GATEWAY, key: g.key?.trim() || undefined };
+		if (next.url === this.#gateway.url && next.key === this.#gateway.key) return;
+		this.#gateway = next;
 		for (const id of this.#slots.keys()) void this.#refresh(id);
 	}
 
@@ -172,8 +175,16 @@ export class UsageAction extends SingletonAction<Settings> {
 		return all.find((e) => !e.error && (e.windows ?? []).some(hasReading)) ?? all.find((e) => !e.error) ?? all[0];
 	}
 
-	#show(slot: Slot, image: string) {
-		return slot.action.isDial() ? slot.action.setFeedback({ "full-canvas": image }) : slot.action.setImage(image);
+	async #show(slot: Slot, image: string) {
+		if (image === slot.lastImage) return;
+		try {
+			if (slot.action.isDial()) await slot.action.setFeedback({ "full-canvas": image });
+			else await slot.action.setImage(image);
+			slot.lastImage = image;
+		} catch (err) {
+			slot.lastImage = undefined;
+			throw err;
+		}
 	}
 
 	async #draw(slot: Slot) {

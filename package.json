@@ -10,6 +10,7 @@
     "build": "rollup -c",
     "watch": "rollup -c -w --watch.onEnd=\"streamdeck restart dev.s2m.magpie-quota-sd\"",
     "typecheck": "tsc --noEmit",
+    "test": "node test/run.mjs",
     "sd:link": "streamdeck link dev.s2m.magpie-quota-sd.sdPlugin",
     "sd:validate": "streamdeck validate dev.s2m.magpie-quota-sd.sdPlugin",
     "sd:pack": "streamdeck pack dev.s2m.magpie-quota-sd.sdPlugin -o dist -f"
