@@ -37,8 +37,8 @@ Drag **Quota for magpie → Usage** onto a key or a dial, then choose in its set
 | Window | Tightest first (auto), **5 hours**, **7 days / weekly**, Balance, or one of the account's own windows. 5 hours and 7 days pick that window on any account that has one, whatever the vendor names it. |
 | Show | The share left, or the share used. |
 | Every (s) | How often to read magpie, 15 seconds or more (default 60). |
-| Gateway | magpie's address, `http://127.0.0.1:3425` by default. Shared by every key. |
-| Gateway key | Only for a magpie on another computer: one of its gateway keys. |
+| Gateway | magpie's address, `http://127.0.0.1:3425` by default (`https://` required for remote hosts). Shared by every key. |
+| Gateway key | Only for a magpie on another computer (requires `https://`): one of its gateway keys. |
 
 | | Key | Dial |
 |---|---|---|

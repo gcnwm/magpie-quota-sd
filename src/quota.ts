@@ -38,14 +38,40 @@ export const DEFAULT_GATEWAY = "http://127.0.0.1:3425";
 type Cached = { at: number; data?: QuotaEntry[]; error?: string; pending?: Promise<Cached> };
 const cache = new Map<string, Cached>();
 
-const baseOf = (url: string) => (url.trim() || DEFAULT_GATEWAY).replace(/\/+$/, "").replace(/\/v1$/, "");
+function isLoopbackHost(hostname: string): boolean {
+	const host = hostname.toLowerCase().replace(/\.$/, "");
+	return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+}
+
+export function parseGatewayBase(url: string): { base: string } | { error: string } {
+	const raw = url.trim() || DEFAULT_GATEWAY;
+	let parsed: URL;
+	try {
+		parsed = new URL(raw);
+	} catch {
+		return { error: "Invalid gateway URL" };
+	}
+	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+		return { error: "Unsupported gateway scheme" };
+	}
+	if (parsed.username || parsed.password) {
+		return { error: "Gateway URL must not contain credentials" };
+	}
+	if (parsed.protocol === "http:" && !isLoopbackHost(parsed.hostname)) {
+		return { error: "HTTPS required for remote gateway" };
+	}
+	const pathname = parsed.pathname.replace(/\/+$/, "").replace(/\/v1$/, "");
+	return { base: `${parsed.origin}${pathname}` };
+}
 
 /**
  * Reads GET /v1/magpie/quotas. With `live` false it asks for the kept readings (`?kept=1`), which never
  * reaches the vendors; readings younger than `maxAgeMs` are shared between keys on the same gateway.
  */
 export async function readQuotas(gw: Gateway, { live = false, maxAgeMs = 0 } = {}): Promise<Cached> {
-	const base = baseOf(gw.url);
+	const parsed = parseGatewayBase(gw.url);
+	if ("error" in parsed) return { at: Date.now(), error: parsed.error };
+	const { base } = parsed;
 	const id = `${base}\n${gw.key ?? ""}`;
 	const hit = cache.get(id);
 	if (hit?.pending) return hit.pending;
@@ -57,14 +83,22 @@ export async function readQuotas(gw: Gateway, { live = false, maxAgeMs = 0 } = {
 			if (gw.key) headers.authorization = `Bearer ${gw.key}`;
 			const res = await fetch(`${base}/v1/magpie/quotas${live ? "" : "?kept=1"}`, {
 				headers,
+				redirect: "error",
 				signal: AbortSignal.timeout(live ? 20_000 : 5_000),
 			});
+			if (res.status >= 300 && res.status < 400) return { at: Date.now(), data: hit?.data, error: "Redirect blocked" };
 			if (!res.ok) return { at: Date.now(), data: hit?.data, error: `HTTP ${res.status}` };
 			const body = (await res.json()) as { data?: QuotaEntry[] };
 			return { at: Date.now(), data: body.data ?? [] };
 		} catch (e) {
 			const err = e as Error;
-			const why = err.name === "TimeoutError" ? "timeout" : (err.cause as { code?: string })?.code ?? err.message;
+			const cause = err.cause as { code?: string; message?: string } | undefined;
+			const why =
+				err.name === "TimeoutError"
+					? "timeout"
+					: /redirect/i.test(cause?.message ?? "") || /redirect/i.test(err.message)
+						? "Redirect blocked"
+						: (cause?.code ?? err.message);
 			return { at: Date.now(), data: hit?.data, error: why === "ECONNREFUSED" ? "magpie off" : why };
 		}
 	})();
