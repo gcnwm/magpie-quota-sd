@@ -35,10 +35,26 @@ export type Gateway = { url: string; key?: string };
 
 export const DEFAULT_GATEWAY = "http://127.0.0.1:3425";
 
-type Cached = { at: number; data?: QuotaEntry[]; error?: string; pending?: Promise<Cached> };
-const cache = new Map<string, Cached>();
+type Cached = {
+	at: number;
+	data?: QuotaEntry[];
+	error?: string;
+	pendingKept?: Promise<Cached>;
+	pendingLive?: Promise<Cached>;
+};
+
+type CacheEntry = Cached & { version: number };
+
+const cache = new Map<string, CacheEntry>();
+let nextVersion = 0;
 
 const baseOf = (url: string) => (url.trim() || DEFAULT_GATEWAY).replace(/\/+$/, "").replace(/\/v1$/, "");
+
+const snapshotOf = (entry: Cached): Cached => ({
+	at: entry.at,
+	data: entry.data,
+	...(entry.error !== undefined ? { error: entry.error } : {}),
+});
 
 /**
  * Reads GET /v1/magpie/quotas. With `live` false it asks for the kept readings (`?kept=1`), which never
@@ -48,10 +64,15 @@ export async function readQuotas(gw: Gateway, { live = false, maxAgeMs = 0 } = {
 	const base = baseOf(gw.url);
 	const id = `${base}\n${gw.key ?? ""}`;
 	const hit = cache.get(id);
-	if (hit?.pending) return hit.pending;
-	if (!live && hit && Date.now() - hit.at < maxAgeMs) return hit;
+	if (!live && hit && Date.now() - hit.at < maxAgeMs) return snapshotOf(hit);
 
-	const pending = (async (): Promise<Cached> => {
+	const lane = live ? "pendingLive" : "pendingKept";
+	const otherLane = live ? "pendingKept" : "pendingLive";
+	const existing = hit?.[lane];
+	if (existing) return existing;
+
+	const startVersion = ++nextVersion;
+	const run = (async (): Promise<Cached> => {
 		try {
 			const headers: Record<string, string> = { accept: "application/json" };
 			if (gw.key) headers.authorization = `Bearer ${gw.key}`;
@@ -59,19 +80,60 @@ export async function readQuotas(gw: Gateway, { live = false, maxAgeMs = 0 } = {
 				headers,
 				signal: AbortSignal.timeout(live ? 20_000 : 5_000),
 			});
-			if (!res.ok) return { at: Date.now(), data: hit?.data, error: `HTTP ${res.status}` };
+			if (!res.ok) return { at: Date.now(), error: `HTTP ${res.status}` };
 			const body = (await res.json()) as { data?: QuotaEntry[] };
 			return { at: Date.now(), data: body.data ?? [] };
 		} catch (e) {
 			const err = e as Error;
 			const why = err.name === "TimeoutError" ? "timeout" : (err.cause as { code?: string })?.code ?? err.message;
-			return { at: Date.now(), data: hit?.data, error: why === "ECONNREFUSED" ? "magpie off" : why };
+			return { at: Date.now(), error: why === "ECONNREFUSED" ? "magpie off" : why };
 		}
 	})();
-	cache.set(id, { ...(hit ?? { at: 0 }), pending });
-	const done = await pending;
-	cache.set(id, done);
-	return done;
+
+	const pending = run.then((done): Cached => {
+		const current = cache.get(id);
+		const otherPending = current?.[otherLane];
+		const preservedOther = otherPending ? { [otherLane]: otherPending } : {};
+		try {
+			const hasCurrent = current !== undefined && current.version > 0;
+			const currentIsNewer = hasCurrent && (current.version > startVersion || current.at > done.at);
+			const currentIsValid = hasCurrent && !current.error && current.data !== undefined;
+			const shouldWriteCache = !done.error
+				? !hasCurrent || (live ? done.at >= current.at : !currentIsNewer || !currentIsValid)
+				: !hasCurrent || !currentIsNewer || !currentIsValid;
+
+			if (!current || shouldWriteCache) {
+				const merged: Cached = {
+					at: done.at,
+					data: done.error ? current?.data : done.data,
+					...(done.error !== undefined ? { error: done.error } : {}),
+				};
+				cache.set(id, { ...merged, version: ++nextVersion, ...preservedOther });
+				return merged;
+			}
+
+			cache.set(id, {
+				at: current.at,
+				data: current.data,
+				...(current.error !== undefined ? { error: current.error } : {}),
+				version: current.version,
+				...preservedOther,
+			});
+			return done.error !== undefined
+				? { at: done.at, data: current.data, error: done.error }
+				: snapshotOf(current);
+		} catch (e) {
+			if (current) {
+				const cleaned: CacheEntry = { ...current };
+				delete cleaned[lane];
+				cache.set(id, cleaned);
+			}
+			throw e;
+		}
+	});
+
+	cache.set(id, { ...(hit ?? { at: -Infinity, version: 0 }), [lane]: pending });
+	return pending;
 }
 
 export const accountId = (e: QuotaEntry) => `${e.provider}|${e.user ?? ""}`;
