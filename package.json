@@ -1,6 +1,6 @@
 {
   "name": "magpie-sd",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "Stream Deck plugin showing magpie (usemagpie.ai) subscription and plan usage",
