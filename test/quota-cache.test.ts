@@ -37,52 +37,23 @@ function deferred<T>(): Deferred<T> {
 	return { promise, resolve, reject };
 }
 
-const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
 describe("readQuotas separate live and kept in-flight lanes", () => {
-	it("returns fresh cache in < 1 ms and runs stale !live on ?kept=1 while a 150 ms live fetch is in flight", async () => {
-		const origFetch = globalThis.fetch;
-		const urls: string[] = [];
-
-		globalThis.fetch = (async (input: string | URL | Request) => {
-			const url = String(input);
-			urls.push(url);
-			const isKept = url.includes("?kept=1");
-			await delay(isKept ? 10 : 150);
-			return jsonResponse(makeEntry(isKept ? 25 : 40));
-		}) as typeof fetch;
-
-		try {
-			// Fresh cache during 150 ms live fetch
-			const gwFresh = nextGateway();
-			const primed = await readQuotas(gwFresh);
-			assert.equal(primed.data?.[0].windows?.[0].used, 25);
-
-			const liveFresh = readQuotas(gwFresh, { live: true });
-			const t0 = performance.now();
-			const cachedRead = await readQuotas(gwFresh, { maxAgeMs: 5_000 });
-			const freshElapsedMs = performance.now() - t0;
-
-			assert.ok(freshElapsedMs < 5, `fresh cache read took ${freshElapsedMs.toFixed(3)} ms (expected < 1 ms)`);
-			assert.equal(cachedRead.data?.[0].windows?.[0].used, 25);
-			const liveFreshDone = await liveFresh;
-			assert.equal(liveFreshDone.data?.[0].windows?.[0].used, 40);
-
-			// Stale cache during 150 ms live fetch runs on ?kept=1 lane without waiting for live
-			const gwStale = nextGateway();
-			await readQuotas(gwStale);
-			const liveStale = readQuotas(gwStale, { live: true });
-			const t1 = performance.now();
-			const staleRead = await readQuotas(gwStale, { maxAgeMs: 0 });
-			const staleElapsedMs = performance.now() - t1;
-
-			assert.ok(staleElapsedMs < 80, `stale !live read took ${staleElapsedMs.toFixed(3)} ms (blocked behind 150 ms live fetch)`);
-			assert.equal(staleRead.data?.[0].windows?.[0].used, 25);
-			const liveStaleDone = await liveStale;
-			assert.equal(liveStaleDone.data?.[0].windows?.[0].used, 40);
-		} finally {
-			globalThis.fetch = origFetch;
-		}
+	it("serves fresh hits and independent polls while a live read is blocked", async (t) => {
+		const gate = deferred<Response>();
+		const calls = t.mock.method(globalThis, "fetch", (url: string) =>
+			url.includes("?kept=1") ? Promise.resolve(jsonResponse(makeEntry(25))) : gate.promise,
+		);
+		const gw = nextGateway();
+		await readQuotas(gw);
+		const live = readQuotas(gw, { live: true });
+		const fresh = await readQuotas(gw, { maxAgeMs: 5_000 });
+		assert.equal(fresh.data?.[0].windows?.[0].used, 25);
+		assert.equal(calls.mock.callCount(), 2);
+		const poll = await readQuotas(gw);
+		assert.equal(poll.data?.[0].windows?.[0].used, 25);
+		assert.equal(calls.mock.callCount(), 3);
+		gate.resolve(jsonResponse(makeEntry(40)));
+		assert.equal((await live).data?.[0].windows?.[0].used, 40);
 	});
 
 	it("does not coalesce a live: true call onto an in-flight ?kept=1 fetch", async () => {
@@ -231,9 +202,7 @@ describe("readQuotas separate live and kept in-flight lanes", () => {
 
 			// Slower ?kept=1 fails with HTTP 500
 			keptFailGate.resolve(new Response("boom", { status: 500 }));
-			const keptErr = await keptPromise;
-			assert.equal(keptErr.error, "HTTP 500");
-			assert.equal(keptErr.data?.[0].windows?.[0].used, 90, "failed fetch falls back to latest valid data");
+			assert.deepEqual(await keptPromise, liveRes, "late failure returns the accepted live snapshot");
 
 			// Cache still holds the valid live response without error
 			const freshHit = await readQuotas(gw, { maxAgeMs: 5_000 });

@@ -35,26 +35,16 @@ export type Gateway = { url: string; key?: string };
 
 export const DEFAULT_GATEWAY = "http://127.0.0.1:3425";
 
-type Cached = {
-	at: number;
-	data?: QuotaEntry[];
-	error?: string;
+type Cached = { at: number; data?: QuotaEntry[]; error?: string };
+type CacheEntry = {
+	snapshot?: Cached;
 	pendingKept?: Promise<Cached>;
 	pendingLive?: Promise<Cached>;
 };
 
-type CacheEntry = Cached & { version: number };
-
 const cache = new Map<string, CacheEntry>();
-let nextVersion = 0;
 
 const baseOf = (url: string) => (url.trim() || DEFAULT_GATEWAY).replace(/\/+$/, "").replace(/\/v1$/, "");
-
-const snapshotOf = (entry: Cached): Cached => ({
-	at: entry.at,
-	data: entry.data,
-	...(entry.error !== undefined ? { error: entry.error } : {}),
-});
 
 /**
  * Reads GET /v1/magpie/quotas. With `live` false it asks for the kept readings (`?kept=1`), which never
@@ -63,15 +53,17 @@ const snapshotOf = (entry: Cached): Cached => ({
 export async function readQuotas(gw: Gateway, { live = false, maxAgeMs = 0 } = {}): Promise<Cached> {
 	const base = baseOf(gw.url);
 	const id = `${base}\n${gw.key ?? ""}`;
-	const hit = cache.get(id);
-	if (!live && hit && Date.now() - hit.at < maxAgeMs) return snapshotOf(hit);
+	let entry = cache.get(id);
+	if (!entry) {
+		entry = {};
+		cache.set(id, entry);
+	}
+	// Snapshot identity distinguishes updates even within the same millisecond.
+	const initial = entry.snapshot;
+	if (!live && initial && Date.now() - initial.at < maxAgeMs) return initial;
 
 	const lane = live ? "pendingLive" : "pendingKept";
-	const otherLane = live ? "pendingKept" : "pendingLive";
-	const existing = hit?.[lane];
-	if (existing) return existing;
-
-	const startVersion = ++nextVersion;
+	if (entry[lane]) return entry[lane];
 	const run = (async (): Promise<Cached> => {
 		try {
 			const headers: Record<string, string> = { accept: "application/json" };
@@ -90,50 +82,19 @@ export async function readQuotas(gw: Gateway, { live = false, maxAgeMs = 0 } = {
 		}
 	})();
 
-	const pending = run.then((done): Cached => {
-		const current = cache.get(id);
-		const otherPending = current?.[otherLane];
-		const preservedOther = otherPending ? { [otherLane]: otherPending } : {};
-		try {
-			const hasCurrent = current !== undefined && current.version > 0;
-			const currentIsNewer = hasCurrent && (current.version > startVersion || current.at > done.at);
-			const currentIsValid = hasCurrent && !current.error && current.data !== undefined;
-			const shouldWriteCache = !done.error
-				? !hasCurrent || (live ? done.at >= current.at : !currentIsNewer || !currentIsValid)
-				: !hasCurrent || !currentIsNewer || !currentIsValid;
+	entry[lane] = run.then((done) => {
+		const current = entry.snapshot;
+		// A live success supersedes every overlapping poll, including its error and timestamp.
+		if (!live && current && current !== initial && !current.error) return current;
 
-			if (!current || shouldWriteCache) {
-				const merged: Cached = {
-					at: done.at,
-					data: done.error ? current?.data : done.data,
-					...(done.error !== undefined ? { error: done.error } : {}),
-				};
-				cache.set(id, { ...merged, version: ++nextVersion, ...preservedOther });
-				return merged;
-			}
-
-			cache.set(id, {
-				at: current.at,
-				data: current.data,
-				...(current.error !== undefined ? { error: current.error } : {}),
-				version: current.version,
-				...preservedOther,
-			});
-			return done.error !== undefined
-				? { at: done.at, data: current.data, error: done.error }
-				: snapshotOf(current);
-		} catch (e) {
-			if (current) {
-				const cleaned: CacheEntry = { ...current };
-				delete cleaned[lane];
-				cache.set(id, cleaned);
-			}
-			throw e;
-		}
+		const result = done.error ? { ...done, data: current?.data } : done;
+		// Report manual failures to the caller without poisoning a concurrent successful read.
+		if (!done.error || !current || current === initial || current.error) entry.snapshot = result;
+		return result;
+	}).finally(() => {
+		delete entry[lane];
 	});
-
-	cache.set(id, { ...(hit ?? { at: -Infinity, version: 0 }), [lane]: pending });
-	return pending;
+	return entry[lane];
 }
 
 export const accountId = (e: QuotaEntry) => `${e.provider}|${e.user ?? ""}`;

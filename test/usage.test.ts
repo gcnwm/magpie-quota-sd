@@ -412,6 +412,35 @@ describe("UsageAction frame deduplication and gateway reload guard", () => {
 });
 
 describe("UsageAction snapshot broadcasting and polling efficiency", () => {
+	it("ignores a late poll failure on both surfaces without postponing the next poll", async (t) => {
+		t.mock.timers.enable({ apis: ["setInterval", "Date"], now: Date.parse("2026-12-15T12:00:00Z") });
+		let finishPoll!: (response: Response) => void;
+		const pending = new Promise<Response>((resolve) => { finishPoll = resolve; });
+		let polls = 0;
+		t.mock.method(globalThis, "fetch", async (url: string) => {
+			if (url.includes("?kept=1") && ++polls === 2) return pending;
+			return Response.json({ data: makeQuotas({ used5h: polls === 1 ? 30 : 70 }) });
+		});
+		const usage = new UsageAction();
+		usage.setGateway({ gateway: nextGatewayUrl() });
+		const key = createSpyAction("key", "key");
+		const dial = createSpyAction("dial", "dial");
+		for (const action of [key, dial]) {
+			await usage.onWillAppear({ action, payload: { settings: { interval: 15 } } } as never);
+		}
+		t.mock.timers.tick(15_000);
+		assert.equal(polls, 2);
+		await usage.onDialDown({ action: dial } as never);
+		const frames = [key.images.length, dial.feedbacks.length];
+		t.mock.timers.tick(2_000);
+		finishPoll(new Response(null, { status: 500 }));
+		await flush();
+		assert.deepEqual([key.images.length, dial.feedbacks.length], frames);
+		t.mock.timers.tick(13_000);
+		await flush();
+		assert.equal(polls, 3);
+	});
+
 	it("broadcasts periodic polls and manual #readLive refreshes to all active slots and alerts only the triggering slot on failure", async () => {
 		const t0 = Date.parse("2026-12-15T12:00:00.000Z");
 		mock.timers.enable({ apis: ["setInterval", "Date"], now: t0 });
