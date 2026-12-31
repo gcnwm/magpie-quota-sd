@@ -56,6 +56,7 @@ The plugin talks only to the magpie gateway you set, and collects no data. A gat
 ```sh
 pnpm watch         # rebuild on change and restart the plugin
 pnpm typecheck
+pnpm test
 pnpm sd:validate
 ```
 
