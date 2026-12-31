@@ -35,8 +35,14 @@ export type Gateway = { url: string; key?: string };
 
 export const DEFAULT_GATEWAY = "http://127.0.0.1:3425";
 
-type Cached = { at: number; data?: QuotaEntry[]; error?: string; pending?: Promise<Cached> };
-const cache = new Map<string, Cached>();
+type Cached = { at: number; data?: QuotaEntry[]; error?: string };
+type CacheEntry = {
+	snapshot?: Cached;
+	pendingKept?: Promise<Cached>;
+	pendingLive?: Promise<Cached>;
+};
+
+const cache = new Map<string, CacheEntry>();
 
 const baseOf = (url: string) => (url.trim() || DEFAULT_GATEWAY).replace(/\/+$/, "").replace(/\/v1$/, "");
 
@@ -47,11 +53,18 @@ const baseOf = (url: string) => (url.trim() || DEFAULT_GATEWAY).replace(/\/+$/, 
 export async function readQuotas(gw: Gateway, { live = false, maxAgeMs = 0 } = {}): Promise<Cached> {
 	const base = baseOf(gw.url);
 	const id = `${base}\n${gw.key ?? ""}`;
-	const hit = cache.get(id);
-	if (hit?.pending) return hit.pending;
-	if (!live && hit && Date.now() - hit.at < maxAgeMs) return hit;
+	let entry = cache.get(id);
+	if (!entry) {
+		entry = {};
+		cache.set(id, entry);
+	}
+	// Snapshot identity distinguishes updates even within the same millisecond.
+	const initial = entry.snapshot;
+	if (!live && initial && Date.now() - initial.at < maxAgeMs) return initial;
 
-	const pending = (async (): Promise<Cached> => {
+	const lane = live ? "pendingLive" : "pendingKept";
+	if (entry[lane]) return entry[lane];
+	const run = (async (): Promise<Cached> => {
 		try {
 			const headers: Record<string, string> = { accept: "application/json" };
 			if (gw.key) headers.authorization = `Bearer ${gw.key}`;
@@ -59,19 +72,29 @@ export async function readQuotas(gw: Gateway, { live = false, maxAgeMs = 0 } = {
 				headers,
 				signal: AbortSignal.timeout(live ? 20_000 : 5_000),
 			});
-			if (!res.ok) return { at: Date.now(), data: hit?.data, error: `HTTP ${res.status}` };
+			if (!res.ok) return { at: Date.now(), error: `HTTP ${res.status}` };
 			const body = (await res.json()) as { data?: QuotaEntry[] };
 			return { at: Date.now(), data: body.data ?? [] };
 		} catch (e) {
 			const err = e as Error;
 			const why = err.name === "TimeoutError" ? "timeout" : (err.cause as { code?: string })?.code ?? err.message;
-			return { at: Date.now(), data: hit?.data, error: why === "ECONNREFUSED" ? "magpie off" : why };
+			return { at: Date.now(), error: why === "ECONNREFUSED" ? "magpie off" : why };
 		}
 	})();
-	cache.set(id, { ...(hit ?? { at: 0 }), pending });
-	const done = await pending;
-	cache.set(id, done);
-	return done;
+
+	entry[lane] = run.then((done) => {
+		const current = entry.snapshot;
+		// A live success supersedes every overlapping poll, including its error and timestamp.
+		if (!live && current && current !== initial && !current.error) return current;
+
+		const result = done.error ? { ...done, data: current?.data } : done;
+		// Report manual failures to the caller without poisoning a concurrent successful read.
+		if (!done.error || !current || current === initial || current.error) entry.snapshot = result;
+		return result;
+	}).finally(() => {
+		delete entry[lane];
+	});
+	return entry[lane];
 }
 
 export const accountId = (e: QuotaEntry) => `${e.provider}|${e.user ?? ""}`;
